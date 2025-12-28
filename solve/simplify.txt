@@ -1,0 +1,170 @@
+# ============================================================
+# SIMPLIFIED VERSION OF TRANS.TXT (TURTLE CTF - GOOGLE CTF 2023)
+# ============================================================
+# Pseudo-code mô tả logic của chương trình VM
+# Flag format: CTF{30_ký_tự} = 35 ký tự tổng cộng
+
+# ============================================================
+# GIAI ĐOẠN 1: KIỂM TRA HEADER CTF{...}
+# ============================================================
+# Kiểm tra 4 ký tự đầu và 1 ký tự cuối
+assert M[0] == 67    # 'C' (ASCII 67)
+assert M[1] == 84    # 'T' (ASCII 84)
+assert M[2] == 70    # 'F' (ASCII 70)
+assert M[3] == 123   # '{' (ASCII 123)
+assert M[34] == 125  # '}' (ASCII 125)
+# Nếu bất kỳ assert nào fail → print('wrong flag :C')
+
+# ============================================================
+# GIAI ĐOẠN 2: KHỞI TẠO MẢNG VALIDATION
+# ============================================================
+# Khởi tạo mảng 80 phần tử trên stack để tracking ký tự đã dùng
+# 80 phần tử cho 80 ký tự ASCII từ 43 ('+') đến 122 ('z')
+for i in range(80):
+    S[sp + i + 3] = 0
+
+# ============================================================
+# GIAI ĐOẠN 3: KIỂM TRA TÍNH HỢP LỆ CỦA 30 KÝ TỰ BÊN TRONG
+# ============================================================
+# Duyệt qua M[4:34] (30 ký tự bên trong CTF{...})
+for j in range(4, 34):  # j = 4, 5, 6, ..., 33
+    char_value = M[j]
+    
+    # Điều kiện 1: Ký tự phải trong khoảng (43, 122]
+    # Tức là: 43 < char_value <= 122
+    # Hay: char_value >= 44 AND char_value <= 122
+    if char_value <= 42:
+        print('wrong flag :C')
+        exit()
+    if char_value > 122:
+        print('wrong flag :C')
+        exit()
+    
+    # Điều kiện 2: Ký tự phải unique (không trùng lặp)
+    index = char_value - 43  # Index trong mảng validation (0-79)
+    if S[sp + index + 3] == 65535:
+        # Ký tự đã được sử dụng trước đó
+        print('wrong flag :C')
+        exit()
+    
+    # Đánh dấu ký tự đã sử dụng
+    S[sp + index + 3] = 65535
+
+# ============================================================
+# GIAI ĐOẠN 4: SHUFFLE (XÁO TRỘN)
+# ============================================================
+# Permutation array được lưu sẵn trong M[65:95]
+# perm = [23, 14, 7, 18, 12, 1, 28, 15, 26, 0, 5, 21, 27, 3, 11, 
+#         24, 13, 2, 8, 22, 6, 10, 29, 19, 17, 9, 20, 4, 16, 25]
+
+# Shuffle: Copy từ M[4:34] vào M[35:65] theo permutation
+# Logic: M[35 + perm[i]] = M[4 + i]
+for i in range(30):
+    perm_value = M[65 + i]      # Lấy giá trị permutation từ M[65:95]
+    source_idx = 4 + i          # Nguồn: flag content M[4:34]
+    target_idx = 35 + perm_value # Đích: M[35:65] theo permutation
+    M[target_idx] = M[source_idx]
+
+# Sau shuffle:
+# - Nếu flag ĐÚNG → M[35:65] sẽ được SẮP XẾP TĂNG DẦN (ascending)
+# - Nếu flag SAI → M[35:65] sẽ KHÔNG được sắp xếp
+
+# ============================================================
+# GIAI ĐOẠN 5: BINARY SEARCH VALIDATION
+# ============================================================
+# Expected path được lưu sẵn trong M[95:519] (424 giá trị)
+# Giá trị path:
+#   1 = GO_LEFT  (target < mid_value)
+#   2 = GO_RIGHT (target > mid_value)
+#   3 = FOUND    (target == mid_value, ký tự có trong flag)
+#   4 = NOT_FOUND (length == 0, ký tự không có trong flag)
+
+# Counter theo dõi bước hiện tại
+M[519] = 0  # Reset counter
+t = 0
+
+def check(base, target, length):
+    """
+    Binary search trong mảng M[base:base+length]
+    So sánh mỗi quyết định với expected path trong M[95:519]
+    
+    Args:
+        base: Địa chỉ bắt đầu của mảng
+        target: Giá trị cần tìm
+        length: Độ dài mảng
+    """
+    global t
+    
+    # Kiểm tra nếu đã vượt quá số bước expected
+    if t == 424:
+        print('wrong flag :C')
+        exit()
+    
+    # Base case: Mảng rỗng → NOT_FOUND
+    if length == 0:
+        expected = M[95 + t]
+        t += 1
+        if expected != 4:  # Expected phải là 4 (NOT_FOUND)
+            print('wrong flag :C')
+            exit()
+        return
+    
+    # Tính vị trí giữa
+    mid_len = (length - 1) >> 1  # = (length - 1) // 2
+    mid_idx = base + mid_len
+    mid_value = M[mid_idx]
+    
+    if target < mid_value:
+        # Target nhỏ hơn → Tìm nửa TRÁI
+        expected = M[95 + t]
+        t += 1
+        if expected != 1:  # Expected phải là 1 (GO_LEFT)
+            print('wrong flag :C')
+            exit()
+        check(base, target, mid_len)  # Đệ quy nửa trái
+    
+    elif target > mid_value:
+        # Target lớn hơn → Tìm nửa PHẢI
+        expected = M[95 + t]
+        t += 1
+        if expected != 2:  # Expected phải là 2 (GO_RIGHT)
+            print('wrong flag :C')
+            exit()
+        new_base = base + mid_len + 1
+        new_length = length - mid_len - 1
+        check(new_base, target, new_length)  # Đệ quy nửa phải
+    
+    else:  # target == mid_value
+        # Tìm thấy!
+        expected = M[95 + t]
+        t += 1
+        if expected != 3:  # Expected phải là 3 (FOUND)
+            print('wrong flag :C')
+            exit()
+        return
+
+# ============================================================
+# THỰC HIỆN BINARY SEARCH CHO 80 KÝ TỰ (43-122)
+# ============================================================
+for char_code in range(43, 123):  # 43 đến 122 (inclusive)
+    check(base=35, target=char_code, length=30)
+
+# ============================================================
+# KIỂM TRA CUỐI CÙNG
+# ============================================================
+if t == 424:
+    print('correct flag!')
+else:
+    print('wrong flag :C')
+
+# ============================================================
+# TÓM TẮT LOGIC:
+# ============================================================
+# 1. Flag phải có format CTF{30_ký_tự}
+# 2. 30 ký tự phải trong khoảng ASCII [44, 122]
+# 3. 30 ký tự phải khác nhau (unique)
+# 4. Sau khi shuffle theo permutation, mảng phải sorted ascending
+# 5. Binary search path phải khớp với expected path trong m.png
+#
+# Flag đúng: CTF{iT5_E-tUr+1es/AlL.7h3;waY:d0Wn}
+# (Chơi chữ: "It's turtles all the way down")
